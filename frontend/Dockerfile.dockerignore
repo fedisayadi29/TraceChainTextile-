@@ -1,0 +1,7 @@
+# Fichier d'exclusion propre au Dockerfile du frontend (BuildKit lit <Dockerfile>.dockerignore).
+# Le contexte est la racine du dépôt : seules les sources du frontend sont envoyées.
+*
+!frontend/**
+frontend/node_modules
+frontend/dist
+frontend/coverage

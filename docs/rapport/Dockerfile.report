@@ -1,0 +1,8 @@
+# Chaîne d'outils du rapport (pandoc + XeLaTeX + poppler), utilisée par build-report.sh.
+#   docker build -f docs/rapport/Dockerfile.report -t tracechain/report-tools docs/rapport
+FROM pandoc/latex:3.14.0
+# Césure française (babel), titres et listes compacts (titlesec, enumitem), extraits de logs
+# repliés (fvextra), blocs non coupés en bas de page (needspace), et poppler pour pdfinfo /
+# pdftoppm (contrôle des pages)
+RUN tlmgr install babel-french titlesec enumitem fvextra needspace \
+    && apk add --no-cache poppler-utils

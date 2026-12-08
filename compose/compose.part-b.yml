@@ -1,0 +1,126 @@
+# Partie B (Arij Nasr) : trace-service (gRPC), api-gateway (JWT), frontend, Zipkin et trace-db.
+# Assemblé par le docker-compose.yml racine ; les chemins sont relatifs au dossier compose/.
+name: tracechain
+
+services:
+  trace-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${TRACE_DB_NAME:?TRACE_DB_NAME manquant (copier .env.example en .env)}
+      POSTGRES_USER: ${TRACE_DB_USER:?TRACE_DB_USER manquant}
+      POSTGRES_PASSWORD: ${TRACE_DB_PASSWORD:?TRACE_DB_PASSWORD manquant}
+    volumes:
+      - trace-db-data:/var/lib/postgresql/data
+    networks:
+      - tracechain
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  trace-service:
+    build:
+      context: ..
+      dockerfile: trace-service/Dockerfile
+    environment:
+      SERVER_PORT: "8082"
+      GRPC_SERVER_PORT: ${TRACE_GRPC_PORT:-9090}
+      TRACE_DB_URL: jdbc:postgresql://trace-db:5432/${TRACE_DB_NAME}
+      TRACE_DB_USER: ${TRACE_DB_USER}
+      TRACE_DB_PASSWORD: ${TRACE_DB_PASSWORD}
+      ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    depends_on:
+      trace-db:
+        condition: service_healthy
+    networks:
+      - tracechain
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: api-gateway/Dockerfile
+    environment:
+      SERVER_PORT: "8080"
+      PASSPORT_SERVICE_URI: ${PASSPORT_SERVICE_URI:-http://passport-service:8081}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      DEMO_MANUFACTURER_USERNAME: ${DEMO_MANUFACTURER_USERNAME:?DEMO_MANUFACTURER_USERNAME manquant}
+      DEMO_MANUFACTURER_PASSWORD_BCRYPT: ${DEMO_MANUFACTURER_PASSWORD_BCRYPT:?DEMO_MANUFACTURER_PASSWORD_BCRYPT manquant}
+      DEMO_AUDITOR_USERNAME: ${DEMO_AUDITOR_USERNAME:?DEMO_AUDITOR_USERNAME manquant}
+      DEMO_AUDITOR_PASSWORD_BCRYPT: ${DEMO_AUDITOR_PASSWORD_BCRYPT:?DEMO_AUDITOR_PASSWORD_BCRYPT manquant}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    depends_on:
+      passport-service:
+        condition: service_healthy
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    networks:
+      - tracechain
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    environment:
+      # URL de la gateway vue par le navigateur (hôte), injectée dans /config.js au démarrage
+      GATEWAY_PUBLIC_URL: http://localhost:${GATEWAY_PORT:-8080}
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    ports:
+      # nginx non-root : écoute sur 8080 dans le conteneur
+      - "${FRONTEND_PORT:-3000}:8080"
+    networks:
+      - tracechain
+    healthcheck:
+      # 127.0.0.1 et non localhost : sur Alpine, localhost se résout d'abord en ::1 (IPv6),
+      # alors que nginx n'écoute qu'en IPv4
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+
+  # Collecteur et interface des traces (image non-root, utilisateur zipkin, stockage en mémoire).
+  # Les services n'en dépendent pas au démarrage : l'export des spans est asynchrone.
+  zipkin:
+    image: openzipkin/zipkin:3
+    ports:
+      - "${ZIPKIN_PORT:-9411}:9411"
+    networks:
+      - tracechain
+    healthcheck:
+      # Script fourni par l'image (HEALTHCHECK déclaré dans sa configuration)
+      test: ["CMD", "docker-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+
+networks:
+  tracechain:
+    name: tracechain-net
+    driver: bridge
+
+volumes:
+  trace-db-data:

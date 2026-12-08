@@ -1,0 +1,4 @@
+# Scripts et configuration exécutés dans le conteneur Alpine : toujours en LF, même extraits
+# sous Windows (sinon « set: illegal option » au démarrage de nginx).
+*.sh   text eol=lf
+*.conf text eol=lf
