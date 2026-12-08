@@ -1,0 +1,105 @@
+# Intégration continue de TraceChain Textile : build et tests de tous les modules Java (dont
+# Testcontainers, Docker étant disponible sur les runners GitHub), lint, tests et build du
+# frontend, validation de la configuration Compose, build des images avec contrôle non-root.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  java:
+    name: Java (build + tests, Testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      # Réacteur racine : les modules présents sont activés automatiquement (pom parent)
+      - name: Build et tests (mvn verify)
+        run: mvn -B -ntp verify
+      - name: Rapports de tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapports-surefire
+          path: '**/target/surefire-reports/'
+          retention-days: 7
+
+  frontend:
+    name: Frontend (lint, tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  compose:
+    name: Configuration Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: docker compose config (parties A et B assemblées par include)
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose config --services
+
+  images:
+    name: Image ${{ matrix.service }}
+    needs: [java, frontend, compose]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [passport-service, compliance-service, trace-service, api-gateway, frontend]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dockerfile présent ?
+        id: dockerfile
+        run: |
+          if [ -f "${{ matrix.service }}/Dockerfile" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::notice::${{ matrix.service }} n'a pas encore de Dockerfile"; fi
+      - uses: docker/setup-buildx-action@v4
+        if: steps.dockerfile.outputs.present == 'true'
+      - name: Build multi-stage
+        if: steps.dockerfile.outputs.present == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile
+          tags: tracechain/${{ matrix.service }}:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - name: Taille de l'image et utilisateur non-root
+        if: steps.dockerfile.outputs.present == 'true'
+        run: |
+          docker image ls "tracechain/${{ matrix.service }}:ci" --format 'Image {{.Repository}}:{{.Tag}} : {{.Size}}'
+          uid=$(docker run --rm --entrypoint id "tracechain/${{ matrix.service }}:ci" -u)
+          echo "uid dans le conteneur : $uid"
+          if [ "$uid" = "0" ]; then echo "::error::l'image ${{ matrix.service }} s'exécute en root"; exit 1; fi

@@ -1,0 +1,31 @@
+% Mise en page du rapport (en-tête, partie B), inclus par build-report.sh (pandoc -H).
+% Figures placées exactement à l'endroit du texte (pas de page de figures flottantes)
+\usepackage{float}
+\floatplacement{figure}{H}
+% Titres et listes compacts
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{1.8ex plus .5ex minus .2ex}{0.9ex}
+\titlespacing*{\subsection}{0pt}{1.3ex plus .3ex minus .2ex}{0.5ex}
+\usepackage{enumitem}
+\setlist{itemsep=1pt,topsep=3pt,parsep=0pt}
+% Extraits de logs : petit corps, retour à la ligne automatique (aucun débordement de marge)
+\usepackage{fvextra}
+\DefineVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\footnotesize,breaklines,breakanywhere,frame=leftline,framesep=2mm}
+% Légendes des figures et tableaux
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+% En-tête et pied de page
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small TraceChain Textile}
+\fancyhead[R]{\small Rapport de mini-projet SOA}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+% \needspace{n\baselineskip} : saut de page si le bloc suivant (titre + tableau) ne tient pas
+\usepackage{needspace}
+% Tableaux : un peu plus serrés
+\renewcommand{\arraystretch}{1.15}
+% Le sommaire partage la page de garde ; le premier chapitre commence page suivante
+\let\originaltableofcontents\tableofcontents
+\renewcommand{\tableofcontents}{\originaltableofcontents\thispagestyle{empty}\newpage}

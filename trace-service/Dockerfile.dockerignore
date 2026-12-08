@@ -1,0 +1,8 @@
+# Fichier d'exclusion propre au Dockerfile du trace-service (BuildKit lit <Dockerfile>.dockerignore).
+# Le contexte est la racine du dépôt : on n'envoie au démon que ce dont le build a besoin.
+*
+!pom.xml
+!contracts/grpc/**
+!trace-service/pom.xml
+!trace-service/src/**
+trace-service/target

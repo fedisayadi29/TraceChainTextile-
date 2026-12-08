@@ -1,0 +1,16 @@
+%% Chaîne de hachage d'un lot (chapitre 5, partie B). Rendu PNG par docs/rapport/build-report.sh.
+%%{init: {'themeVariables': {'fontSize': '20px'}, 'flowchart': {'wrappingWidth': 320, 'nodeSpacing': 40, 'rankSpacing': 45}}}%%
+flowchart LR
+    g([GENESIS])
+    e0["maillon 0 : WEAVING<br/>previousHash = GENESIS<br/>hash = h0"]
+    e1["maillon 1 : DYEING<br/>previousHash = h0<br/>hash = h1"]
+    e2["maillon 2 : SEWING<br/>previousHash = h1<br/>hash = h2"]
+    t["tamper.sql : payload<br/>du maillon 1 modifié"]
+    v["VerifyChain : h1 recalculé<br/>différent de h1 stocké<br/>valid = false, index 1"]
+    g --> e0 --> e1 --> e2
+    t -.->|falsification| e1
+    e1 -.->|vérification| v
+    classDef link fill:#dcf5e3,stroke:#15803d,color:#0d3b1f
+    classDef attack fill:#fde2e2,stroke:#b91c1c,color:#5f0f0f
+    class e0,e1,e2 link
+    class t,v attack

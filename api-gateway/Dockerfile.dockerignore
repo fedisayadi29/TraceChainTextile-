@@ -1,0 +1,7 @@
+# Fichier d'exclusion propre au Dockerfile de l'api-gateway (BuildKit lit <Dockerfile>.dockerignore).
+# Le contexte est la racine du dépôt : la gateway n'a besoin que du pom parent et de son module.
+*
+!pom.xml
+!api-gateway/pom.xml
+!api-gateway/src/**
+api-gateway/target

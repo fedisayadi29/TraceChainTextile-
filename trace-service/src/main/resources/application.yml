@@ -1,0 +1,61 @@
+# Configuration du trace-service : toutes les valeurs d'environnement viennent de variables
+# (voir contracts/README.md). Seuls les ports ont une valeur par défaut.
+spring:
+  application:
+    name: trace-service
+  datasource:
+    url: ${TRACE_DB_URL}
+    username: ${TRACE_DB_USER}
+    password: ${TRACE_DB_PASSWORD}
+    hikari:
+      # Délai maximal d'obtention d'une connexion à la base (30 s implicites sinon)
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Le schéma appartient à Flyway ; Hibernate se contente de le vérifier
+      ddl-auto: validate
+  grpc:
+    server:
+      port: ${GRPC_SERVER_PORT:9090}
+
+# Port HTTP réservé à l'Actuator (le gRPC a son propre port)
+server:
+  port: ${SERVER_PORT:8082}
+
+management:
+  # Traçage distribué : traceId propagé en W3C (traceparent), spans exportés vers Zipkin
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      zipkin:
+        endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+        # Timeouts explicites : un Zipkin lent ou absent ne bloque jamais le service
+        connect-timeout: 1s
+        read-timeout: 10s
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  service:
+    name: trace-service
+    contract: tracechain.trace.v1
+
+trace:
+  # Taille maximale d'un payload JSON (cohérente avec la colonne payload VARCHAR(4096))
+  payload-max-length: 4096
+
+# traceId et spanId ajoutés à chaque ligne de log (corrélation avec Zipkin)
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}] "
