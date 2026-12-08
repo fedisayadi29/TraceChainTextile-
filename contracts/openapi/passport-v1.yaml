@@ -1,0 +1,916 @@
+openapi: 3.1.0
+info:
+  title: TraceChain Textile - Passport API
+  version: 1.0.0
+  description: |
+    API REST du passport-service : produits, lots, opérations de fabrication, passeport
+    numérique de produit (DPP), QR code et rappels de lot.
+    Contrat de conception (design-first). La spécification générée à l'exécution par springdoc
+    est publiée sur /v3/api-docs et doit rester conforme à ce fichier.
+    Toutes les erreurs sont renvoyées au format ProblemDetail (RFC 9457, ex-RFC 7807),
+    type de contenu application/problem+json.
+servers:
+  - url: http://localhost:8080
+    description: API Gateway (point d'entrée unique, JWT requis hors routes publiques)
+security:
+  - bearerAuth: []
+tags:
+  - name: Products
+    description: Référentiel des produits textiles
+  - name: Lots
+    description: Lots de production et leur cycle de vie
+  - name: Traceability
+    description: Opérations, timeline et intégrité (délégué au trace-service en gRPC)
+  - name: Passport
+    description: Passeport numérique et QR code
+  - name: Public
+    description: Consultation publique du passeport (sans authentification)
+
+paths:
+  /api/v1/products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: Liste paginée des produits
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Page de produits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Products]
+      operationId: createProduct
+      summary: Crée un produit (rôle MANUFACTURER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductRequest'
+      responses:
+        '201':
+          description: Produit créé
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: Détail d'un produit
+      responses:
+        '200':
+          description: Produit trouvé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Products]
+      operationId: updateProduct
+      summary: Remplace un produit (rôle MANUFACTURER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductRequest'
+      responses:
+        '200':
+          description: Produit mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Products]
+      operationId: deleteProduct
+      summary: Supprime un produit sans lot rattaché (rôle MANUFACTURER)
+      responses:
+        '204':
+          description: Produit supprimé
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/lots:
+    get:
+      tags: [Lots]
+      operationId: listLots
+      summary: Liste paginée des lots
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/LotStatus'
+      responses:
+        '200':
+          description: Page de lots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LotPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Lots]
+      operationId: createLot
+      summary: Crée un lot pour un produit existant (rôle MANUFACTURER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LotRequest'
+      responses:
+        '201':
+          description: Lot créé (statut IN_PRODUCTION)
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LotResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+
+  /api/v1/lots/{lotId}:
+    parameters:
+      - $ref: '#/components/parameters/LotId'
+    get:
+      tags: [Lots]
+      operationId: getLot
+      summary: Détail d'un lot
+      responses:
+        '200':
+          description: Lot trouvé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LotResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/lots/{lotId}/operations:
+    parameters:
+      - $ref: '#/components/parameters/LotId'
+    post:
+      tags: [Traceability]
+      operationId: recordOperation
+      summary: Enregistre une opération de fabrication (rôle MANUFACTURER)
+      description: |
+        Si certificateId est fourni, le certificat est d'abord vérifié auprès du
+        compliance-service (SOAP VerifyCertificate, timeouts 2 s / 3 s, retry avec backoff
+        exponentiel et circuit breaker). Si ce service est indisponible, l'opération est
+        tout de même enregistrée avec certificateStatus = CERTIFICATE_UNVERIFIED (repli).
+        L'opération est ensuite ajoutée à la chaîne du lot (gRPC RecordEvent, deadline 2 s).
+        La ressource créée est consultable dans la timeline du lot (en-tête Location).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationRequest'
+      responses:
+        '201':
+          description: Opération enregistrée dans la chaîne
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/v1/lots/{lotId}/timeline:
+    parameters:
+      - $ref: '#/components/parameters/LotId'
+    get:
+      tags: [Traceability]
+      operationId: getTimeline
+      summary: Historique du lot (gRPC GetHistory en streaming, agrégé)
+      responses:
+        '200':
+          description: Événements dans l'ordre de la chaîne (liste vide si aucune opération)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/v1/lots/{lotId}/integrity:
+    parameters:
+      - $ref: '#/components/parameters/LotId'
+    get:
+      tags: [Traceability]
+      operationId: verifyIntegrity
+      summary: Vérifie l'intégrité de la chaîne (gRPC VerifyChain)
+      responses:
+        '200':
+          description: Résultat de la vérification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/v1/lots/{lotId}/passport:
+    parameters:
+      - $ref: '#/components/parameters/LotId'
+    get:
+      tags: [Passport]
+      operationId: getPassport
+      summary: Passeport numérique du lot (généré au premier appel)
+      responses:
+        '200':
+          description: Passeport du lot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PassportResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/lots/{lotId}/passport/qr:
+    parameters:
+      - $ref: '#/components/parameters/LotId'
+    get:
+      tags: [Passport]
+      operationId: getPassportQrCode
+      summary: QR code PNG pointant vers la page publique du passeport
+      responses:
+        '200':
+          description: Image PNG du QR code
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+                contentMediaType: image/png
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/lots/{lotId}/recall:
+    parameters:
+      - $ref: '#/components/parameters/LotId'
+    post:
+      tags: [Lots]
+      operationId: recallLot
+      summary: Rappelle un lot (rôle MANUFACTURER)
+      description: |
+        Crée un Recall, passe le lot au statut RECALLED et ajoute un événement
+        EVENT_TYPE_RECALL à la chaîne de traçabilité.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecallRequest'
+      responses:
+        '201':
+          description: Rappel enregistré
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecallResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/v1/public/passport/{lotCode}:
+    parameters:
+      - name: lotCode
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/LotCode'
+    get:
+      tags: [Public]
+      operationId: getPublicPassport
+      summary: Passeport public d'un lot (lecture seule, sans JWT)
+      description: |
+        Route ouverte sur la gateway (également exposée sous /public/passport/{lotCode}).
+        Ne divulgue que les informations destinées au consommateur et à la marque.
+      security: []
+      responses:
+        '200':
+          description: Passeport public
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicPassportResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton HS256 délivré par la gateway (POST /auth/token), rôles MANUFACTURER ou AUDITOR.
+
+  parameters:
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    LotId:
+      name: lotId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Numéro de page, à partir de 0
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: Tri au format champ,asc|desc (ex. createdAt,desc)
+      schema:
+        type: string
+        pattern: '^[a-zA-Z]+(,(asc|desc))?$'
+
+  headers:
+    Location:
+      description: URI de la ressource créée
+      schema:
+        type: string
+        format: uri-reference
+
+  responses:
+    BadRequest:
+      description: Requête invalide (validation Jakarta, paramètre mal formé)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: JWT absent, invalide ou expiré (renvoyé par la gateway)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: Rôle insuffisant (renvoyé par la gateway)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Conflict:
+      description: Conflit d'état (doublon de référence ou de lotCode, lot déjà rappelé, produit encore utilisé)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnprocessableContent:
+      description: Requête bien formée mais refusée par une règle métier (produit inexistant, certificat expiré ou inconnu)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    BadGateway:
+      description: Erreur inattendue du trace-service (statut gRPC autre que NOT_FOUND, INVALID_ARGUMENT, FAILED_PRECONDITION, UNAVAILABLE, DEADLINE_EXCEEDED)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ServiceUnavailable:
+      description: Service interne indisponible (gRPC UNAVAILABLE)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    GatewayTimeout:
+      description: Délai dépassé sur un appel interne (gRPC DEADLINE_EXCEEDED)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    ProblemDetail:
+      type: object
+      description: Erreur au format RFC 9457 (ProblemDetail de Spring)
+      required: [title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        errors:
+          type: array
+          description: Erreurs de validation champ par champ (400 uniquement)
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    PageMetadata:
+      type: object
+      required: [size, number, totalElements, totalPages]
+      properties:
+        size:
+          type: integer
+          format: int32
+        number:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+
+    ProductRequest:
+      type: object
+      required: [reference, name, composition]
+      properties:
+        reference:
+          type: string
+          pattern: '^[A-Z0-9-]{3,30}$'
+          examples: [TSH-COT-001]
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          examples: [T-shirt coton bio]
+        composition:
+          type: string
+          minLength: 2
+          maxLength: 255
+          examples: [100% coton biologique]
+
+    ProductResponse:
+      type: object
+      required: [id, reference, name, composition, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        reference:
+          type: string
+        name:
+          type: string
+        composition:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ProductPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+
+    LotStatus:
+      type: string
+      enum: [IN_PRODUCTION, SHIPPED, RECALLED]
+
+    LotCode:
+      type: string
+      pattern: '^LOT-[0-9]{4}-[0-9]{3,6}$'
+      examples: [LOT-2026-001]
+
+    LotRequest:
+      type: object
+      required: [lotCode, productId, quantity, originCountry]
+      properties:
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        productId:
+          type: integer
+          format: int64
+          minimum: 1
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000000
+        originCountry:
+          type: string
+          pattern: '^[A-Z]{2}$'
+          description: Code pays ISO 3166-1 alpha-2
+          examples: [TN]
+
+    LotResponse:
+      type: object
+      required: [id, lotCode, productId, quantity, originCountry, status, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        productId:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+          format: int32
+        originCountry:
+          type: string
+        status:
+          $ref: '#/components/schemas/LotStatus'
+        createdAt:
+          type: string
+          format: date-time
+
+    LotPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/LotResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+
+    OperationType:
+      type: string
+      enum: [WEAVING, DYEING, SEWING, QUALITY_CHECK, SHIPPING]
+
+    CertificateStatus:
+      type: string
+      description: |
+        NOT_PROVIDED : aucun certificat fourni ; VERIFIED : certificat valide selon le
+        compliance-service ; CERTIFICATE_UNVERIFIED : compliance-service indisponible, repli
+        du circuit breaker (l'opération est enregistrée quand même).
+      enum: [NOT_PROVIDED, VERIFIED, CERTIFICATE_UNVERIFIED]
+
+    OperationRequest:
+      type: object
+      required: [type, site]
+      properties:
+        type:
+          $ref: '#/components/schemas/OperationType'
+        site:
+          type: string
+          minLength: 2
+          maxLength: 120
+          description: Atelier ou usine où l'opération a eu lieu
+          examples: [Atelier de tissage - Monastir]
+        certificateId:
+          type: string
+          pattern: '^[A-Z0-9]+(-[A-Z0-9]+)*$'
+          minLength: 3
+          maxLength: 40
+          examples: [GOTS-2026-0001]
+        notes:
+          type: string
+          minLength: 0
+          maxLength: 500
+
+    OperationResponse:
+      type: object
+      required: [eventId, lotId, type, site, certificateStatus, timestamp, sequence, hash]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        lotId:
+          type: integer
+          format: int64
+        type:
+          $ref: '#/components/schemas/OperationType'
+        site:
+          type: string
+        certificateId:
+          type: string
+        certificateStatus:
+          $ref: '#/components/schemas/CertificateStatus'
+        timestamp:
+          type: string
+          format: date-time
+        sequence:
+          type: integer
+          format: int64
+        hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+
+    TimelineEvent:
+      type: object
+      required: [eventId, type, payload, timestamp, sequence, previousHash, hash]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [WEAVING, DYEING, SEWING, QUALITY_CHECK, SHIPPING, RECALL]
+        payload:
+          type: object
+          additionalProperties: true
+          description: Données métier enregistrées avec l'opération
+        timestamp:
+          type: string
+          format: date-time
+        sequence:
+          type: integer
+          format: int64
+        previousHash:
+          type: string
+        hash:
+          type: string
+
+    TimelineResponse:
+      type: object
+      required: [lotId, lotCode, events]
+      properties:
+        lotId:
+          type: integer
+          format: int64
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEvent'
+
+    IntegrityResponse:
+      type: object
+      required: [lotId, valid, checkedEvents, verifiedAt]
+      properties:
+        lotId:
+          type: integer
+          format: int64
+        valid:
+          type: boolean
+        checkedEvents:
+          type: integer
+          format: int64
+        firstCorruptedIndex:
+          type: [integer, 'null']
+          format: int64
+          description: Séquence du premier maillon corrompu (null si la chaîne est valide)
+        reason:
+          type: [string, 'null']
+        verifiedAt:
+          type: string
+          format: date-time
+
+    PassportResponse:
+      type: object
+      required: [lotId, lotCode, product, quantity, originCountry, status, qrPayload, generatedAt]
+      properties:
+        lotId:
+          type: integer
+          format: int64
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        product:
+          $ref: '#/components/schemas/ProductResponse'
+        quantity:
+          type: integer
+          format: int32
+        originCountry:
+          type: string
+        status:
+          $ref: '#/components/schemas/LotStatus'
+        qrPayload:
+          type: string
+          format: uri
+          description: URL publique encodée dans le QR code
+        generatedAt:
+          type: string
+          format: date-time
+
+    PublicPassportResponse:
+      type: object
+      required: [lotCode, productName, composition, originCountry, status, steps, recalled]
+      properties:
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        productName:
+          type: string
+        composition:
+          type: string
+        originCountry:
+          type: string
+        status:
+          $ref: '#/components/schemas/LotStatus'
+        recalled:
+          type: boolean
+        recallReason:
+          type: [string, 'null']
+        steps:
+          type: array
+          description: Étapes de fabrication publiées (sans données internes)
+          items:
+            type: object
+            required: [type, timestamp]
+            properties:
+              type:
+                type: string
+                enum: [WEAVING, DYEING, SEWING, QUALITY_CHECK, SHIPPING, RECALL]
+              site:
+                type: string
+              certificateStatus:
+                $ref: '#/components/schemas/CertificateStatus'
+              timestamp:
+                type: string
+                format: date-time
+
+    RecallRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+          examples: [Défaut de teinture détecté par la marque]
+
+    RecallResponse:
+      type: object
+      required: [id, lotId, reason, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        lotId:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time

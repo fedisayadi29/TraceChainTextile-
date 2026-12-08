@@ -1,0 +1,37 @@
+
+== Préparation : connexion et lot de démonstration ==
+  [OK] création du lot LOT-2026-130434                               201
+
+== 1. Appel nominal ==
+  -> HTTP 201, certificateStatus=VERIFIED, 0.52 s
+  [OK] certificat GOTS-2026-0001 vérifié                            201 VERIFIED
+  disjoncteur compliance : bufferedCalls:1 failedCalls:0 failureRate:-1.0% failureRateThreshold:50.0% notPermittedCalls:0 slowCallRate:-1.0% slowCallRateThreshold:100.0% slowCalls:0 slowFailedCalls:0 state:CLOSED
+  [OK] disjoncteur fermé                                             CLOSED
+
+== 2. Panne : docker compose stop compliance-service ==
+
+== 3. Opérations certifiées pendant la panne ==
+  -> HTTP 201, certificateStatus=CERTIFICATE_UNVERIFIED, 6.67 s
+  [OK] DYEING enregistrée en repli (pas d'erreur 500)                201 CERTIFICATE_UNVERIFIED
+  disjoncteur compliance : bufferedCalls:4 failedCalls:3 failureRate:-1.0% failureRateThreshold:50.0% notPermittedCalls:0 slowCallRate:-1.0% slowCallRateThreshold:100.0% slowCalls:0 slowFailedCalls:0 state:CLOSED
+  -> HTTP 201, certificateStatus=CERTIFICATE_UNVERIFIED, 2.30 s
+  [OK] SEWING enregistrée en repli (pas d'erreur 500)                201 CERTIFICATE_UNVERIFIED
+  disjoncteur compliance : bufferedCalls:5 failedCalls:4 failureRate:80.0% failureRateThreshold:50.0% notPermittedCalls:1 slowCallRate:0.0% slowCallRateThreshold:100.0% slowCalls:0 slowFailedCalls:0 state:OPEN
+  -> HTTP 201, certificateStatus=CERTIFICATE_UNVERIFIED, 0.03 s
+  [OK] QUALITY_CHECK enregistrée en repli (pas d'erreur 500)         201 CERTIFICATE_UNVERIFIED
+  disjoncteur compliance : bufferedCalls:5 failedCalls:4 failureRate:80.0% failureRateThreshold:50.0% notPermittedCalls:2 slowCallRate:0.0% slowCallRateThreshold:100.0% slowCalls:0 slowFailedCalls:0 state:OPEN
+  [OK] disjoncteur ouvert après les échecs répétés               OPEN
+  (la dernière opération est repliée immédiatement : plus aucun appel SOAP tant que le disjoncteur est ouvert)
+
+== 4. Retour à la normale : docker compose start compliance-service ==
+  compliance-service UP
+  attente de la fin de la période OPEN (30 s) : passage automatique en HALF_OPEN
+  disjoncteur compliance : bufferedCalls:0 failedCalls:0 failureRate:-1.0% failureRateThreshold:50.0% notPermittedCalls:0 slowCallRate:-1.0% slowCallRateThreshold:100.0% slowCalls:0 slowFailedCalls:0 state:HALF_OPEN
+  [OK] disjoncteur semi-ouvert                                        HALF_OPEN
+  -> HTTP 201, certificateStatus=VERIFIED, 0.26 s
+  [OK] certificat de nouveau vérifié                                201 VERIFIED
+  -> HTTP 201, certificateStatus=VERIFIED, 0.06 s
+  disjoncteur compliance : bufferedCalls:0 failedCalls:0 failureRate:-1.0% failureRateThreshold:50.0% notPermittedCalls:0 slowCallRate:-1.0% slowCallRateThreshold:100.0% slowCalls:0 slowFailedCalls:0 state:CLOSED
+  [OK] disjoncteur refermé après 2 appels d'essai réussis          CLOSED
+
+Bilan : toutes les vérifications sont conformes.

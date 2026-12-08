@@ -1,0 +1,96 @@
+// Contrat gRPC du trace-service : journal de traçabilité chaîné par hachage.
+//
+// Politique de versionnement (détaillée dans contracts/README.md) :
+// - v1 évolue uniquement de façon compatible : ajout de champs (numéros neufs), ajout de RPC,
+//   ajout de valeurs d'énumération ; jamais de renommage de type, de changement de numéro
+//   ou de type d'un champ existant.
+// - Un champ supprimé voit son numéro ET son nom placés en `reserved`.
+// - Tout changement incompatible crée un nouveau paquet tracechain.trace.v2 (fichier
+//   contracts/grpc/trace/v2/trace.proto), servi en parallèle de v1 le temps de la migration.
+syntax = "proto3";
+
+package tracechain.trace.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.tracechain.grpc.trace.v1";
+option java_outer_classname = "TraceProto";
+
+// Service interne appelé par le passport-service.
+service TraceService {
+  // Ajoute un maillon à la chaîne du lot (écriture sérialisée par lot côté serveur).
+  // Statuts : INVALID_ARGUMENT (requête invalide), FAILED_PRECONDITION (chaîne déjà corrompue),
+  // INTERNAL (erreur inattendue).
+  rpc RecordEvent(RecordEventRequest) returns (RecordEventResponse);
+
+  // Restitue l'historique d'un lot, un message par événement, dans l'ordre de la chaîne.
+  // Statuts : INVALID_ARGUMENT, NOT_FOUND (aucun événement pour ce lot), INTERNAL.
+  rpc GetHistory(GetHistoryRequest) returns (stream TraceEvent);
+
+  // Recalcule tous les hachages du lot et indique le premier maillon corrompu.
+  // Statuts : INVALID_ARGUMENT, NOT_FOUND, INTERNAL.
+  rpc VerifyChain(VerifyChainRequest) returns (VerifyChainResponse);
+}
+
+// Type d'opération de fabrication ou de cycle de vie du lot.
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_WEAVING = 1;
+  EVENT_TYPE_DYEING = 2;
+  EVENT_TYPE_SEWING = 3;
+  EVENT_TYPE_QUALITY_CHECK = 4;
+  EVENT_TYPE_SHIPPING = 5;
+  EVENT_TYPE_RECALL = 6;
+}
+
+// Maillon de la chaîne.
+// hash = hex(SHA-256(previous_hash + lot_id + type + payload + timestamp)) où :
+// - type est le nom de la valeur d'énumération (ex. "EVENT_TYPE_WEAVING") ;
+// - timestamp est au format ISO-8601 UTC à la milliseconde (ex. "2026-12-01T10:15:30.123Z") ;
+// - previous_hash vaut "GENESIS" pour le premier maillon du lot.
+message TraceEvent {
+  string event_id = 1;                       // UUID attribué par le trace-service
+  string lot_id = 2;                         // identifiant du lot côté passport-service
+  EventType type = 3;
+  string payload = 4;                        // données métier de l'opération, JSON compact
+  google.protobuf.Timestamp timestamp = 5;   // horodatage serveur (précision milliseconde)
+  string previous_hash = 6;
+  string hash = 7;
+  int64 sequence = 8;                        // position dans la chaîne du lot, à partir de 0
+
+  // Réservés : la signature de l'émetteur n'est prévue qu'en v2 (autre modèle de confiance) ;
+  // on interdit leur emploi en v1 pour qu'aucun client ne leur donne un autre sens.
+  reserved 15;
+  reserved "signature";
+}
+
+message RecordEventRequest {
+  string lot_id = 1;
+  EventType type = 2;    // EVENT_TYPE_UNSPECIFIED est refusé (INVALID_ARGUMENT)
+  string payload = 3;    // JSON valide, 4 096 caractères au plus
+}
+
+message RecordEventResponse {
+  TraceEvent event = 1;
+}
+
+message GetHistoryRequest {
+  string lot_id = 1;
+  // Champ optionnel : ne renvoyer que les maillons de séquence >= from_sequence.
+  // Absent : tout l'historique (distinction présence/absence grâce à `optional`).
+  optional int64 from_sequence = 2;
+}
+
+message VerifyChainRequest {
+  string lot_id = 1;
+}
+
+message VerifyChainResponse {
+  bool valid = 1;
+  int64 checked_events = 2;
+  // Présent uniquement si valid = false : séquence du premier maillon dont le hachage
+  // recalculé ne correspond pas, ou dont previous_hash ne pointe pas sur le maillon précédent.
+  optional int64 first_corrupted_index = 3;
+  optional string reason = 4;
+}

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Contrat SOAP du compliance-service (approche contract-first).
+  Ce schéma est la source de vérité : les classes JAXB sont générées à partir de lui,
+  et le WSDL est produit par Spring WS (DefaultWsdl11Definition) selon les conventions
+  de suffixes : *Request (entrée), *Response (sortie), *Fault (faute).
+  Version 1 du contrat : toute évolution incompatible passera par un nouvel espace de noms .../v2.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="https://tracechain.example/compliance/v1"
+           targetNamespace="https://tracechain.example/compliance/v1"
+           elementFormDefault="qualified"
+           version="1.0">
+
+    <!-- ===================== Types simples ===================== -->
+
+    <!-- Identifiant de certificat (ex. GOTS-2026-0001) -->
+    <xs:simpleType name="CertificateId">
+        <xs:restriction base="xs:string">
+            <xs:minLength value="3"/>
+            <xs:maxLength value="40"/>
+            <xs:pattern value="[A-Z0-9]+(-[A-Z0-9]+)*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- Identifiant de fournisseur (ex. SUP-001) -->
+    <xs:simpleType name="SupplierId">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="SUP-[0-9]{3,6}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- Code pays ISO 3166-1 alpha-2 -->
+    <xs:simpleType name="CountryCode">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[A-Z]{2}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- Pourcentage d'une matière dans une composition -->
+    <xs:simpleType name="Percentage">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="0"/>
+            <xs:maxInclusive value="100"/>
+            <xs:fractionDigits value="2"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- Motif métier d'une faute SOAP -->
+    <xs:simpleType name="FaultCode">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="CERTIFICATE_EXPIRED"/>
+            <xs:enumeration value="CERTIFICATE_NOT_FOUND"/>
+            <xs:enumeration value="SUPPLIER_NOT_FOUND"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- ===================== Types complexes ===================== -->
+
+    <xs:complexType name="DeclaredMaterial">
+        <xs:sequence>
+            <xs:element name="name" type="xs:string"/>
+            <xs:element name="percentage" type="tns:Percentage"/>
+            <xs:element name="originCountry" type="tns:CountryCode" minOccurs="0"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- Détail transporté dans l'élément <detail> d'un SOAP Fault -->
+    <xs:complexType name="ComplianceFaultDetail">
+        <xs:sequence>
+            <xs:element name="code" type="tns:FaultCode"/>
+            <xs:element name="reference" type="xs:string"/>
+            <xs:element name="message" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- ===================== Opération VerifyCertificate ===================== -->
+
+    <xs:element name="VerifyCertificateRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="certificateId" type="tns:CertificateId"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="VerifyCertificateResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="certificateId" type="tns:CertificateId"/>
+                <!-- false : certificat connu et non expiré mais révoqué par l'organisme -->
+                <xs:element name="valid" type="xs:boolean"/>
+                <xs:element name="issuer" type="xs:string"/>
+                <xs:element name="expiryDate" type="xs:date"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Faute : CERTIFICATE_EXPIRED (CertificateExpiredFault) ou CERTIFICATE_NOT_FOUND (CertificateNotFoundFault) -->
+    <xs:element name="VerifyCertificateFault" type="tns:ComplianceFaultDetail"/>
+
+    <!-- ===================== Opération GetSupplierDeclaration ===================== -->
+
+    <xs:element name="GetSupplierDeclarationRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="supplierId" type="tns:SupplierId"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="GetSupplierDeclarationResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="supplierId" type="tns:SupplierId"/>
+                <xs:element name="supplierName" type="xs:string"/>
+                <xs:element name="country" type="tns:CountryCode"/>
+                <xs:element name="declaredMaterials">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="material" type="tns:DeclaredMaterial" maxOccurs="unbounded"/>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="declarationDate" type="xs:date"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Faute : SUPPLIER_NOT_FOUND -->
+    <xs:element name="GetSupplierDeclarationFault" type="tns:ComplianceFaultDetail"/>
+
+</xs:schema>

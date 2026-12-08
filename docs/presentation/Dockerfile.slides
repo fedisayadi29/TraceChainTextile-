@@ -1,0 +1,10 @@
+# Chaîne d'outils de la présentation : python-pptx (génération), LibreOffice (PPTX -> PDF de
+# secours), poppler (PDF -> images pour l'inspection). Utilisée par build_slides.sh.
+#   docker build -f docs/presentation/Dockerfile.slides -t tracechain/slides-tools docs/presentation
+FROM python:3.12-slim-trixie
+# Carlito et Caladea : clones métriques de Calibri et Cambria (même mise en page que PowerPoint)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libreoffice-impress poppler-utils \
+       fonts-crosextra-carlito fonts-crosextra-caladea \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir python-pptx==1.0.2

@@ -1,0 +1,3 @@
+# Scripts exécutés par bash (Linux, macOS, WSL, conteneurs) : toujours en LF, même extraits sous Windows
+*.sh  text eol=lf
+*.sql text eol=lf

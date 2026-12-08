@@ -1,0 +1,16 @@
+%% États du circuit breaker de l'appel SOAP (chapitre 6, partie A). Rendu PNG par docs/rapport/build-report.sh.
+%%{init: {'themeVariables': {'fontSize': '20px'}, 'flowchart': {'wrappingWidth': 320, 'nodeSpacing': 50, 'rankSpacing': 60}}}%%
+flowchart LR
+    closed(["CLOSED<br/>appels SOAP normaux"])
+    open(["OPEN<br/>aucun appel SOAP :<br/>repli immédiat<br/>CERTIFICATE_UNVERIFIED"])
+    half(["HALF_OPEN<br/>2 appels d'essai"])
+    closed -->|"taux d'échec au moins 50 %<br/>(fenêtre de 10 appels, minimum 5)"| open
+    open -->|après 30 s| half
+    half -->|2 essais réussis| closed
+    half -->|un essai échoue| open
+    classDef ok fill:#dcf5e3,stroke:#15803d,color:#0d3b1f
+    classDef ko fill:#fde2e2,stroke:#b91c1c,color:#5f0f0f
+    classDef test fill:#fff4cc,stroke:#a16207,color:#422006
+    class closed ok
+    class open ko
+    class half test

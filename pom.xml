@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  POM parent du projet TraceChain Textile.
+  - Hérite de spring-boot-starter-parent 4.1.2 (Spring Framework 7, Java 21, jakarta.*).
+  - Centralise les versions des dépendances NON gérées par Spring Boot (vérifiées par
+    résolution Maven réelle, voir docs/rapport/notes-difficultes.md).
+  - Chaque module n'est ajouté au build que si son dossier est présent : le ZIP de la
+    partie A et celui de la partie B compilent ainsi chacun seul.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.2</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.tracechain</groupId>
+    <artifactId>tracechain-parent</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+    <name>TraceChain Textile</name>
+    <description>Passeport numérique de produit pour les exportateurs textiles (REST, gRPC, SOAP)</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <!-- Spring Cloud 2025.1.x : vérificateur de compatibilité = Boot 4.0.x et 4.1.x -->
+        <spring-cloud.version>2025.1.5</spring-cloud.version>
+        <!-- Module officiel Resilience4j pour Spring Boot 4 -->
+        <resilience4j.version>2.4.0</resilience4j.version>
+        <!-- springdoc 3.1.x est construit sur Spring Boot 4.1 -->
+        <springdoc.version>3.1.1</springdoc.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <zxing.version>3.5.4</zxing.version>
+        <!-- Génération JAXB (jakarta.xml.bind 4) à partir de contracts/soap/compliance.xsd -->
+        <jaxb-maven-plugin.version>4.0.16</jaxb-maven-plugin.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Importé AVANT Spring Cloud : en cas de doublon, le premier BOM importé l'emporte,
+                 et Spring Cloud 2025.1.5 imposerait sinon Resilience4j 2.3.0 -->
+            <dependency>
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-bom</artifactId>
+                <version>${resilience4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Absent du resilience4j-bom 2.4.0 (qui ne liste que spring-boot3) : version explicite -->
+            <dependency>
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-spring-boot4</artifactId>
+                <version>${resilience4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mapstruct</groupId>
+                <artifactId>mapstruct</artifactId>
+                <version>${mapstruct.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>core</artifactId>
+                <version>${zxing.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>javase</artifactId>
+                <version>${zxing.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Contract-first SOAP : classes générées depuis le XSD partagé -->
+                <plugin>
+                    <groupId>org.jvnet.jaxb</groupId>
+                    <artifactId>jaxb-maven-plugin</artifactId>
+                    <version>${jaxb-maven-plugin.version}</version>
+                    <configuration>
+                        <schemaDirectory>${project.basedir}/../contracts/soap</schemaDirectory>
+                        <schemaIncludes>
+                            <include>compliance.xsd</include>
+                        </schemaIncludes>
+                        <generatePackage>com.tracechain.soap.compliance.v1</generatePackage>
+                        <noFileHeader>true</noFileHeader>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>generate-compliance</id>
+                            <goals>
+                                <goal>generate</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+                <!-- gRPC : protoc et protoc-gen-grpc-java sont déjà configurés par le parent Boot -->
+                <plugin>
+                    <groupId>io.github.ascopes</groupId>
+                    <artifactId>protobuf-maven-plugin</artifactId>
+                    <configuration>
+                        <sourceDirectories>
+                            <sourceDirectory>${project.basedir}/../contracts/grpc</sourceDirectory>
+                        </sourceDirectories>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+
+    <!-- Un profil par service : actif seulement si le dossier du service est présent -->
+    <profiles>
+        <profile>
+            <id>passport-service</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/passport-service/pom.xml</exists>
+                </file>
+            </activation>
+            <modules>
+                <module>passport-service</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>compliance-service</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/compliance-service/pom.xml</exists>
+                </file>
+            </activation>
+            <modules>
+                <module>compliance-service</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>trace-service</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/trace-service/pom.xml</exists>
+                </file>
+            </activation>
+            <modules>
+                <module>trace-service</module>
+            </modules>
+        </profile>
+        <profile>
+            <id>api-gateway</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/api-gateway/pom.xml</exists>
+                </file>
+            </activation>
+            <modules>
+                <module>api-gateway</module>
+            </modules>
+        </profile>
+    </profiles>
+</project>

@@ -1,0 +1,9 @@
+# Fichier d'exclusion propre au Dockerfile du passport-service (BuildKit lit <Dockerfile>.dockerignore).
+# Le contexte est la racine du dépôt : on n'envoie au démon que ce dont le build a besoin.
+# contracts/ entier : le .proto (client gRPC) et le XSD (client SOAP) servent en phase 6.
+*
+!pom.xml
+!contracts/**
+!passport-service/pom.xml
+!passport-service/src/**
+passport-service/target

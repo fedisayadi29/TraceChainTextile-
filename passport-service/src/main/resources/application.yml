@@ -1,0 +1,122 @@
+# Configuration du passport-service : les valeurs d'environnement viennent de variables
+# (voir contracts/README.md). Seul le port HTTP a une valeur par défaut.
+spring:
+  application:
+    name: passport-service
+  datasource:
+    url: ${PASSPORT_DB_URL}
+    username: ${PASSPORT_DB_USER}
+    password: ${PASSPORT_DB_PASSWORD}
+    hikari:
+      # Délai maximal d'obtention d'une connexion à la base (30 s implicites sinon)
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Le schéma appartient à Flyway ; Hibernate se contente de le vérifier
+      ddl-auto: validate
+  mvc:
+    # Erreurs du framework (404 de route, 405, 415...) elles aussi en ProblemDetail
+    problemdetails:
+      enabled: true
+  grpc:
+    client:
+      channel:
+        # Canal vers le trace-service (DNS Docker Compose), en clair sur le réseau interne
+        trace:
+          target: ${TRACE_GRPC_HOST}:${TRACE_GRPC_PORT}
+          ssl:
+            enabled: false
+
+tracechain:
+  trace:
+    # Deadline appliquée à chaque appel gRPC (withDeadlineAfter)
+    deadline: ${TRACE_GRPC_DEADLINE_MS:2000}ms
+  compliance:
+    uri: ${COMPLIANCE_SOAP_URI}
+    connect-timeout: ${COMPLIANCE_CONNECT_TIMEOUT_MS:2000}ms
+    read-timeout: ${COMPLIANCE_READ_TIMEOUT_MS:3000}ms
+  passport:
+    # URL publique encodée dans le QR code : <base>/<lotCode>
+    public-base-url: ${PUBLIC_PASSPORT_BASE_URL}
+
+# Appel SOAP protégé : Retry (backoff exponentiel) autour du CircuitBreaker, repli
+# CERTIFICATE_UNVERIFIED. Seules les erreurs techniques comptent comme échecs ; un certificat
+# refusé par l'organisme (faute SOAP métier) n'est ni rejoué ni compté.
+resilience4j:
+  circuitbreaker:
+    instances:
+      compliance:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - org.springframework.ws.client.WebServiceIOException
+          - org.springframework.ws.client.WebServiceTransportException
+          - com.tracechain.passport.client.compliance.ComplianceTechnicalException
+        ignore-exceptions:
+          - com.tracechain.passport.client.compliance.CertificateRejectedException
+  retry:
+    instances:
+      compliance:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.ws.client.WebServiceIOException
+          - org.springframework.ws.client.WebServiceTransportException
+          - com.tracechain.passport.client.compliance.ComplianceTechnicalException
+        ignore-exceptions:
+          - com.tracechain.passport.client.compliance.CertificateRejectedException
+
+server:
+  port: ${SERVER_PORT:8081}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  # Chaque opération déclare elle-même ses réponses d'erreur (pas de fusion globale)
+  override-with-generic-response: false
+  writer-with-order-by-keys: true
+  # Les réponses de succès sont du JSON (les erreurs déclarent application/problem+json)
+  default-produces-media-type: application/json
+
+management:
+  # Traçage distribué : traceId propagé en W3C (traceparent), spans exportés vers Zipkin
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      zipkin:
+        endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+        # Timeouts explicites : un Zipkin lent ou absent ne bloque jamais le service
+        connect-timeout: 1s
+        read-timeout: 10s
+  endpoints:
+    web:
+      exposure:
+        # circuitbreakers / retries : état du disjoncteur SOAP, lu pendant la démo de panne
+        include: health,info,prometheus,circuitbreakers,retries
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  service:
+    name: passport-service
+    api: /api/v1
+
+# traceId et spanId ajoutés à chaque ligne de log (corrélation avec Zipkin)
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}] "

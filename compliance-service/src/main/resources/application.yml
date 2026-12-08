@@ -1,0 +1,66 @@
+# Configuration du compliance-service : les valeurs d'environnement viennent de variables
+# (voir contracts/README.md). Seuls le port HTTP et la latence ont une valeur par défaut.
+spring:
+  application:
+    name: compliance-service
+  datasource:
+    # H2 fichier sur le volume Docker compliance-data (jdbc:h2:file:/data/compliance)
+    url: ${COMPLIANCE_DB_URL}
+    username: ${COMPLIANCE_DB_USER}
+    password: ${COMPLIANCE_DB_PASSWORD}
+    hikari:
+      # Délai maximal d'obtention d'une connexion à la base (30 s implicites sinon)
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Le schéma appartient à Flyway ; Hibernate se contente de le vérifier
+      ddl-auto: validate
+  webservices:
+    # MessageDispatcherServlet : endpoints SOAP sur /ws, WSDL sur /ws/compliance.wsdl
+    path: /ws
+    servlet:
+      init:
+        # Adresse soap:address du WSDL réécrite selon l'hôte appelant
+        transformWsdlLocations: true
+
+tracechain:
+  compliance:
+    # Lenteur simulée de chaque réponse SOAP (démonstration des timeouts du passport-service)
+    latency: ${COMPLIANCE_LATENCY_MS:0}ms
+
+server:
+  port: ${SERVER_PORT:8083}
+
+management:
+  # Traçage distribué : traceparent reçu du passport-service, spans exportés vers Zipkin
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      zipkin:
+        endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+        # Timeouts explicites : un Zipkin lent ou absent ne bloque jamais le service
+        connect-timeout: 1s
+        read-timeout: 10s
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  service:
+    name: compliance-service
+    wsdl: /ws/compliance.wsdl
+
+# traceId et spanId ajoutés à chaque ligne de log (corrélation avec Zipkin)
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}] "

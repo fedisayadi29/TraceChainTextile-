@@ -1,0 +1,10 @@
+# TraceChain Textile : point d'entrée unique.
+#   cp .env.example .env
+#   docker compose up --build
+# Assemble la partie A et la partie B ; les deux fichiers partagent le réseau dédié
+# tracechain-net (déclaré à l'identique des deux côtés) et la résolution DNS de Compose.
+name: tracechain
+
+include:
+  - compose/compose.part-a.yml
+  - compose/compose.part-b.yml

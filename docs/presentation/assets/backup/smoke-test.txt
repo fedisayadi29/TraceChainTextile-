@@ -1,0 +1,86 @@
+
+== 0. Démarrage : tous les conteneurs healthy ==
+NAME                              IMAGE                           COMMAND                  SERVICE              CREATED          STATUS                    PORTS
+tracechain-api-gateway-1          tracechain-api-gateway          "java -XX:MaxRAMPerc…"   api-gateway          46 seconds ago   Up 24 seconds (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+tracechain-compliance-service-1   tracechain-compliance-service   "java -XX:MaxRAMPerc…"   compliance-service   46 seconds ago   Up 45 seconds (healthy)   8083/tcp
+tracechain-frontend-1             tracechain-frontend             "/docker-entrypoint.…"   frontend             46 seconds ago   Up 18 seconds (healthy)   0.0.0.0:3000->8080/tcp, [::]:3000->8080/tcp
+tracechain-passport-db-1          postgres:17-alpine              "docker-entrypoint.s…"   passport-db          46 seconds ago   Up 45 seconds (healthy)   5432/tcp
+tracechain-passport-service-1     tracechain-passport-service     "java -XX:MaxRAMPerc…"   passport-service     46 seconds ago   Up 39 seconds (healthy)   8081/tcp
+tracechain-trace-db-1             postgres:17-alpine              "docker-entrypoint.s…"   trace-db             46 seconds ago   Up 45 seconds (healthy)   5432/tcp
+tracechain-trace-service-1        tracechain-trace-service        "java -XX:MaxRAMPerc…"   trace-service        46 seconds ago   Up 39 seconds (healthy)   8082/tcp, 9090/tcp
+tracechain-zipkin-1               openzipkin/zipkin:3             "start-zipkin"           zipkin               46 seconds ago   Up 45 seconds (healthy)   0.0.0.0:9411->9411/tcp, [::]:9411->9411/tcp
+  OK     services healthy (0 s)                                     api-gateway compliance-service frontend passport-db passport-service trace-db trace-service zipkin 
+
+== 1. Frontend ==
+  OK     GET http://localhost:3000/                                 200
+  OK     config.js désigne la gateway                              yes
+
+== 2. Authentification (/auth/token) ==
+  OK     jeton fabricant                                            200 yes
+  OK     jeton auditeur                                             200 yes
+  OK     mauvais mot de passe                                       401
+
+== 3. Produit et lot ==
+  OK     produit SMK-130350 créé                                  201
+  OK     lot LOT-2026-130350 créé                                 201
+
+== 4. Opérations (SOAP VerifyCertificate puis gRPC RecordEvent) ==
+  OK     sans certificat                                            201
+  OK     certificat valide GOTS-2026-0001                           201 VERIFIED
+  OK     certificat expiré OEKO-2023-0007                          422 CERTIFICATE_EXPIRED
+  OK     certificat inconnu FAKE-0000                               422 CERTIFICATE_NOT_FOUND
+
+== 5. Timeline et intégrité ==
+  OK     timeline (GetHistory en streaming)                         200
+  OK     2 maillons (les 422 n'ont rien enregistré)                2
+  OK     intégrité valide (VerifyChain)                           200 true 2
+
+== 6. Falsification (scripts/tamper.sql) et détection ==
+  OK     lot LOT-2026-130351 créé                                 201
+  OK     maillon 0                                                  201
+  OK     maillon 1                                                  201
+  OK     intégrité avant falsification                            true
+  |  lot_id | sequence | event_type |                               payload                               
+  | --------+----------+------------+---------------------------------------------------------------------
+  |  6      |        1 | DYEING     | {"site": "Usine non declaree", "certificateStatus": "NOT_PROVIDED"}
+  | (1 row)
+  | 
+  | UPDATE 1
+  OK     tamper.sql : maillon 1 du lot 6 modifié                   yes
+  OK     intégrité invalide, premier maillon corrompu             false 1
+
+== 7. Passeport et QR code ==
+  OK     passeport                                                  200
+  OK     QR : URL publique du lot                                   yes
+  OK     QR code PNG                                                200 image/png
+  OK     signature PNG                                              211PNG
+
+== 8. Rappel du lot ==
+  OK     rappel créé                                              201
+  OK     statut du lot                                              RECALLED
+
+== 9. Route publique (sans jeton) ==
+  OK     passeport public de LOT-2026-130350                        200 true
+  OK     étapes publiques (2 opérations + RECALL)                 3
+
+== 10. Contrôle d'accès ==
+  OK     sans jeton                                                 401
+  OK     jeton forgé                                               401
+  OK     écriture par l'auditeur                                   403
+  OK     intégrité lue par l'auditeur                             200
+
+== 11. Panne du compliance-service : repli et disjoncteur ==
+  OK     lot LOT-2026-130352 créé                                 201
+  OK     compliance-service arrêté                                1
+  OK     WEAVING pendant la panne : repli, pas d'erreur 500         201 CERTIFICATE_UNVERIFIED
+  OK     DYEING pendant la panne : repli, pas d'erreur 500          201 CERTIFICATE_UNVERIFIED
+  OK     SEWING pendant la panne : repli, pas d'erreur 500          201 CERTIFICATE_UNVERIFIED
+  OK     disjoncteur compliance                                     OPEN
+  OK     compliance-service de nouveau healthy                      yes
+
+== 12. Traçage distribué (Zipkin) ==
+  traceId 892bce2b691e7a06a25bc9b4e7526011 : 11 span(s)
+  OK     une seule trace traverse les 4 services                    api-gateway compliance-service passport-service trace-service 
+  à voir dans l’interface : http://localhost:9411/zipkin/traces/892bce2b691e7a06a25bc9b4e7526011
+
+Bilan : 41 OK, 0 ÉCHEC (démarrage healthy en 0 s).

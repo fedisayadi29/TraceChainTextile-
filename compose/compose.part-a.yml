@@ -1,0 +1,88 @@
+# Partie A (Fedi Sayadi) : passport-service (REST), compliance-service (SOAP) et leurs stockages.
+# Assemblé par le docker-compose.yml racine ; les chemins sont relatifs au dossier compose/.
+name: tracechain
+
+services:
+  passport-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${PASSPORT_DB_NAME:?PASSPORT_DB_NAME manquant (copier .env.example en .env)}
+      POSTGRES_USER: ${PASSPORT_DB_USER:?PASSPORT_DB_USER manquant}
+      POSTGRES_PASSWORD: ${PASSPORT_DB_PASSWORD:?PASSPORT_DB_PASSWORD manquant}
+    volumes:
+      - passport-db-data:/var/lib/postgresql/data
+    networks:
+      - tracechain
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  compliance-service:
+    build:
+      context: ..
+      dockerfile: compliance-service/Dockerfile
+    environment:
+      SERVER_PORT: "8083"
+      COMPLIANCE_DB_URL: jdbc:h2:file:/data/compliance
+      COMPLIANCE_DB_USER: ${COMPLIANCE_DB_USER:?COMPLIANCE_DB_USER manquant}
+      COMPLIANCE_DB_PASSWORD: ${COMPLIANCE_DB_PASSWORD:?COMPLIANCE_DB_PASSWORD manquant}
+      # Lenteur simulée ; surchargeable au lancement : COMPLIANCE_LATENCY_MS=5000 docker compose up -d compliance-service
+      COMPLIANCE_LATENCY_MS: ${COMPLIANCE_LATENCY_MS:-0}
+      ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    volumes:
+      - compliance-data:/data
+    networks:
+      - tracechain
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  passport-service:
+    build:
+      context: ..
+      dockerfile: passport-service/Dockerfile
+    environment:
+      SERVER_PORT: "8081"
+      PASSPORT_DB_URL: jdbc:postgresql://passport-db:5432/${PASSPORT_DB_NAME}
+      PASSPORT_DB_USER: ${PASSPORT_DB_USER}
+      PASSPORT_DB_PASSWORD: ${PASSPORT_DB_PASSWORD}
+      TRACE_GRPC_HOST: ${TRACE_GRPC_HOST:-trace-service}
+      TRACE_GRPC_PORT: ${TRACE_GRPC_PORT:-9090}
+      TRACE_GRPC_DEADLINE_MS: ${TRACE_GRPC_DEADLINE_MS:-2000}
+      COMPLIANCE_SOAP_URI: ${COMPLIANCE_SOAP_URI:-http://compliance-service:8083/ws}
+      COMPLIANCE_CONNECT_TIMEOUT_MS: ${COMPLIANCE_CONNECT_TIMEOUT_MS:-2000}
+      COMPLIANCE_READ_TIMEOUT_MS: ${COMPLIANCE_READ_TIMEOUT_MS:-3000}
+      PUBLIC_PASSPORT_BASE_URL: ${PUBLIC_PASSPORT_BASE_URL:?PUBLIC_PASSPORT_BASE_URL manquant}
+      ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+    # Seule la base est un prérequis : trace et compliance sont appelés avec deadline,
+    # timeouts et repli, le service démarre donc même s'ils sont absents.
+    depends_on:
+      passport-db:
+        condition: service_healthy
+    networks:
+      - tracechain
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+networks:
+  tracechain:
+    name: tracechain-net
+    driver: bridge
+
+volumes:
+  passport-db-data:
+  compliance-data:

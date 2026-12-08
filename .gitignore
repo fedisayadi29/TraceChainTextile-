@@ -1,0 +1,40 @@
+# Configuration locale : contient les vraies valeurs, ne jamais commiter
+.env
+*.env.local
+
+# Maven
+target/
+.mvn/wrapper/maven-wrapper.jar
+dependency-reduced-pom.xml
+
+# Node / frontend
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# IDE et systèmes
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
+
+# Données locales éventuelles (en conteneur, elles vivent dans des volumes nommés)
+*.mv.db
+*.trace.db
+*.log
+
+# Images de contrôle des pages du rapport (régénérées par build-report.sh avec PAGES_PNG=1)
+docs/rapport/build/
+# Aperçus des slides (régénérés par docs/presentation/build_slides.sh)
+docs/presentation/build/
+# Archives des deux parties (régénérées par scripts/package-zips.py)
+livrables/
+
+# Python (scripts du rapport et de la présentation)
+__pycache__/
+.venv/
