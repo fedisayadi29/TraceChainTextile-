@@ -8,9 +8,7 @@ infalsifiable (chaîne de hachage SHA-256), ses certificats sont vérifiés aupr
 de certification simulé, son passeport public est consultable par QR code sans compte, et un
 lot défectueux peut être rappelé.
 
-Mini-projet « Architecture SOA et Services Web » (Dr. Ing. Ghada Feki) : Fedi Sayadi et Arij Nasr.
-Rapport : [docs/rapport/Rapport_TraceChain.pdf](docs/rapport/Rapport_TraceChain.pdf) ; présentation :
-[docs/presentation/](docs/presentation/).
+Mini-projet « Architecture SOA et Services Web » : Fedi Sayadi et Arij Nasr.
 
 ## Architecture
 
